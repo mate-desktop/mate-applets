@@ -15,7 +15,7 @@ msgstr ""
 "Project-Id-Version: mate-applets 1.27.1\n"
 "Report-Msgid-Bugs-To: https://www.transifex.com/mate/MATE/\n"
 "POT-Creation-Date: 2023-09-02 16:40+0200\n"
-"PO-Revision-Date: 2026-11-26 13:18+0000\n"
+"PO-Revision-Date: 2026-11-30 08:58+0000\n"
 "Last-Translator: Rihards Prieditis <rprieditis@gmail.com>\n"
 "Language-Team: Latvian <https://translate.fedoraproject.org/projects/mate-"
 "desktop/applications/mate-applets/lv/>\n"
@@ -321,7 +321,7 @@ msgstr "N/P"
 #: trashapplet/src/trashapplet.c:396
 #, c-format
 msgid "There was an error displaying help: %s"
-msgstr "Kļūda, parādot palīdzību: %s"
+msgstr "Parādot palīdzību, radās kļūda: %s"
 
 #: battstat/battstat_applet.c:832
 msgid "This utility shows the status of your laptop battery."
@@ -564,7 +564,7 @@ msgstr "R_ediģēt"
 
 #: charpick/properties.c:94
 msgid "_Palette:"
-msgstr "Pa_lete:"
+msgstr "_Palete:"
 
 #: charpick/properties.c:102
 msgid "Palette entry"
@@ -1185,7 +1185,7 @@ msgstr "_Temperatūras mērvienība:"
 
 #: mateweather/src/mateweather-pref.c:886
 msgid "Kelvin"
-msgstr "Kelvina grādi"
+msgstr "Kelvini"
 
 #: mateweather/src/mateweather-pref.c:888
 msgid "Celsius"
@@ -1281,7 +1281,7 @@ msgstr "Rādīt _paziņojumus"
 
 #: mateweather/src/mateweather-pref.c:1048
 msgid "Update"
-msgstr "Atjaunināt"
+msgstr "Atjaunināšana"
 
 #: mateweather/src/mateweather-pref.c:1064
 msgid "minutes"
@@ -1479,7 +1479,7 @@ msgstr "Lietot /proc/diskstats NVMe diska noslodzes noteikšanai"
 
 #: multiload/data/org.mate.panel.applet.multiload.gschema.xml.in:155
 msgid "The desktop description file to execute as the system monitor"
-msgstr "Darbvirsmas apraksta fails, ko izpildīt kā sistēmas pārraugu"
+msgstr "Darbvirsmas apraksta datne, ko izpildīt kā sistēmas pārraugu"
 
 #: multiload/data/properties.ui:51
 msgid "System Monitor Preferences"
@@ -2390,7 +2390,7 @@ msgstr "_Bloķēt piezīmi"
 
 #: stickynotes/sticky-notes-note.ui:41
 msgid "_Properties"
-msgstr "_Īpašības"
+msgstr "Ī_pašības"
 
 #: stickynotes/sticky-notes-note.ui:47
 msgid "Sticky Note"
@@ -2864,20 +2864,20 @@ msgstr "Taimera sīklietotne"
 #: trashapplet/data/org.mate.applets.TrashApplet.mate-panel-applet.desktop.in.in:6
 #: trashapplet/data/org.mate.applets.TrashApplet.mate-panel-applet.desktop.in.in:7
 msgid "Trash Applet Factory"
-msgstr "Miskastes sīklietotnes ražotne"
+msgstr "Atkritnes sīklietotnes ražotne"
 
 #: trashapplet/data/org.mate.applets.TrashApplet.mate-panel-applet.desktop.in.in:10
 msgid "Trash"
-msgstr "Miskaste"
+msgstr "Atkritne"
 
 #: trashapplet/data/org.mate.applets.TrashApplet.mate-panel-applet.desktop.in.in:11
 msgid "Go to Trash"
-msgstr "Atvērt miskasti"
+msgstr "Atvērt atkritni"
 
 #: trashapplet/data/trashapplet-empty-progress.ui:13
 #: trashapplet/data/trashapplet-empty-progress.ui:62
 msgid "Emptying the Trash"
-msgstr "Miskastes iztukšošana"
+msgstr "Atkritnes iztukšošana"
 
 #: trashapplet/data/trashapplet-empty-progress.ui:83
 msgid "From:"
@@ -2885,23 +2885,23 @@ msgstr "No:"
 
 #: trashapplet/src/trashapplet.c:68 trashapplet/src/trash-empty.c:338
 msgid "_Empty Trash"
-msgstr "_Iztukšot miskasti"
+msgstr "_Iztukšot atkritni"
 
 #: trashapplet/src/trashapplet.c:71
 msgid "_Open Trash"
-msgstr "A_tvērt miskasti"
+msgstr "A_tvērt atkritni"
 
 #: trashapplet/src/trashapplet.c:130
 #, c-format
 msgid "%d Item in Trash"
 msgid_plural "%d Items in Trash"
-msgstr[0] "Miskastē %d vienums"
-msgstr[1] "Miskastē %d vienumi"
-msgstr[2] "Miskastē %d vienumu"
+msgstr[0] "Atkritnē %d vienums"
+msgstr[1] "Atkritnē %d vienumi"
+msgstr[2] "Atkritnē %d vienumu"
 
 #: trashapplet/src/trashapplet.c:135
 msgid "No Items in Trash"
-msgstr "Miskastē nav vienumu"
+msgstr "Atkritnē nav vienumu"
 
 #: trashapplet/src/trashapplet.c:375
 #, c-format
@@ -2914,7 +2914,7 @@ msgstr ""
 
 #: trashapplet/src/trashapplet.c:428
 msgid "About Trash Applet"
-msgstr "Par miskastes sīklietotni"
+msgstr "Par atkritnes sīklietotni"
 
 #: trashapplet/src/trashapplet.c:430
 msgid ""
@@ -2931,7 +2931,7 @@ msgid ""
 "A MATE trash bin that lives in your panel. You can use it to view the trash "
 "or drag and drop items into the trash."
 msgstr ""
-"MATE miskaste jūsu panelī. Ar to var skatīt miskasti vai ievilkt tajā "
+"MATE atkritne jūsu panelī. Ar to var skatīt atkritni vai ievilkt tajā "
 "vienumus."
 
 #: trashapplet/src/trashapplet.c:458
@@ -2941,18 +2941,18 @@ msgstr "Dzēst uzreiz?"
 #: trashapplet/src/trashapplet.c:488
 msgid "Cannot move items to trash, do you want to delete them immediately?"
 msgstr ""
-"Neizdevās pārvietot vienumus uz miskasti. Vai vēlaties tos dzēst uzreiz?"
+"Neizdevās pārvietot vienumus uz atkritni. Vai vēlaties tos dzēst uzreiz?"
 
 #: trashapplet/src/trashapplet.c:493
 msgid ""
 "Cannot move some items to trash, do you want to delete these immediately?"
 msgstr ""
-"Dažus vienumus neizdevās pārvietot uz miskasti. Vai vēlaties tos dzēst "
+"Dažus vienumus neizdevās pārvietot uz atkritni. Vai vēlaties tos dzēst "
 "uzreiz?"
 
 #: trashapplet/src/trashapplet.c:627 trashapplet/src/trashapplet.c:647
 msgid "Trash Applet"
-msgstr "Miskastes sīklietotne"
+msgstr "Atkritnes sīklietotne"
 
 #. Translators: the %s in this string should be read as %d.
 #: trashapplet/src/trash-empty.c:72
@@ -2968,12 +2968,12 @@ msgstr "Noņem: %s"
 
 #: trashapplet/src/trash-empty.c:318
 msgid "Empty all of the items from the trash?"
-msgstr "Vai dzēst visus vienumus no miskastes?"
+msgstr "Vai dzēst visus vienumus no atkritnes?"
 
 #: trashapplet/src/trash-empty.c:325
 msgid ""
 "If you choose to empty the trash, all items in it will be permanently lost. "
 "Please note that you can also delete them separately."
 msgstr ""
-"Iztukšojot miskasti, visi tajā esošie vienumi tiks neatgriezeniski zaudēti. "
+"Iztukšojot atkritni, visi tajā esošie vienumi tiks neatgriezeniski zaudēti. "
 "Ņemiet vērā, ka tos var dzēst arī atsevišķi."
