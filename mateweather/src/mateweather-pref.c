@@ -983,9 +983,7 @@ geo_search_start (GtkWidget *widget, gpointer data)
     request = g_new0 (GeoSearchRequest, 1);
 
     request->database = g_build_filename (
-        g_get_home_dir (), ".local", "mate-weather-test",
-        "share", "mateweather", "geodata",
-        "locations.db", NULL);
+        WEATHER_GEODATA_DIR, "locations.db", NULL);
 
     request->query = g_strdup (
         gtk_entry_get_text (GTK_ENTRY (entry)));

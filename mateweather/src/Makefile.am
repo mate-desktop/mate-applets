@@ -1,6 +1,7 @@
 NULL =
 
 AM_CPPFLAGS =					\
+	-DWEATHER_GEODATA_DIR=\"$(datadir)/mateweather/geodata\" \
 	-I$(srcdir)				\
 	-I$(top_srcdir)				\
 	-DWEATHER_RESOURCE_PATH=\""/org/mate/mate-applets/mateweather/"\" \
