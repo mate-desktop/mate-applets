@@ -201,6 +201,11 @@ build_libmateweather_applets=false
 PKG_CHECK_MODULES(LIBMATEWEATHER, mateweather >= 1.17.0,
 	          build_libmateweather_applets=true,
 		  AC_MSG_WARN([libmateweather not found. Not building the weather applet.]))
+
+if test "x$build_libmateweather_applets" = "xtrue"; then
+    PKG_CHECK_MODULES(GEOCLUE, libgeoclue-2.0 >= 2.4)
+fi
+
 AC_SUBST(LIBMATEWEATHER_CFLAGS)
 AC_SUBST(LIBMATEWEATHER_LIBS)
 AM_CONDITIONAL(BUILD_LIBMATEWEATHER_APPLETS, $build_libmateweather_applets)

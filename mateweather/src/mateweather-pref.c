@@ -1,3 +1,4 @@
+#include <libmateweather/weather-geodata.h>
 /* $Id$ */
 
 /*
@@ -798,6 +799,475 @@ on_response (GtkDialog       *dialog,
 	}
 }
 
+
+static void
+apply_coordinate_location (GtkButton *button, gpointer data)
+{
+    MateWeatherApplet *applet = data;
+    GtkWidget *combo = g_object_get_data (
+        G_OBJECT (button), "method");
+    GtkWidget *lat = g_object_get_data (
+        G_OBJECT (button), "latitude");
+    GtkWidget *lon = g_object_get_data (
+        G_OBJECT (button), "longitude");
+    GtkWidget *name = g_object_get_data (
+        G_OBJECT (button), "name");
+
+    gtk_spin_button_update (GTK_SPIN_BUTTON (lat));
+    gtk_spin_button_update (GTK_SPIN_BUTTON (lon));
+
+    g_settings_set_double (applet->settings, "latitude",
+        gtk_spin_button_get_value (GTK_SPIN_BUTTON (lat)));
+    g_settings_set_double (applet->settings, "longitude",
+        gtk_spin_button_get_value (GTK_SPIN_BUTTON (lon)));
+    g_settings_set_string (applet->settings, "coordinate-name",
+        gtk_entry_get_text (GTK_ENTRY (name)));
+    g_settings_set_string (applet->settings, "location-method",
+        gtk_combo_box_get_active_id (GTK_COMBO_BOX (combo)));
+
+    if (applet->mateweather_info) {
+        weather_info_free (applet->mateweather_info);
+        applet->mateweather_info = NULL;
+    }
+
+    mateweather_update (applet);
+}
+
+
+typedef struct {
+    gchar *database;
+    gchar *query;
+    gchar *country;
+} GeoSearchRequest;
+
+static void
+geo_search_request_free (GeoSearchRequest *request)
+{
+    g_free (request->database);
+    g_free (request->query);
+    g_free (request->country);
+    g_free (request);
+}
+
+static void
+geo_search_worker (GTask *task, gpointer source,
+                   gpointer task_data, GCancellable *cancellable)
+{
+    GeoSearchRequest *request = task_data;
+    GError *error = NULL;
+    GPtrArray *results;
+
+    (void) source;
+    (void) cancellable;
+
+    results = weather_geo_search (
+        request->database, request->query,
+        request->country, &error);
+
+    if (results)
+        g_task_return_pointer (task, results,
+            (GDestroyNotify) g_ptr_array_unref);
+    else
+        g_task_return_error (task, error);
+}
+
+static void
+geo_search_finished (GObject *source,
+                     GAsyncResult *result,
+                     gpointer data)
+{
+    GtkWidget *dialog = GTK_WIDGET (source);
+    GError *error = NULL;
+    GPtrArray *results;
+    GtkListStore *store;
+    GtkWidget *status;
+    GtkWidget *search;
+    gchar *message;
+
+    (void) data;
+
+    results = g_task_propagate_pointer (
+        G_TASK (result), &error);
+
+    if (g_object_get_data (source, "closed"))
+        goto done;
+
+    store = g_object_get_data (source, "store");
+    status = g_object_get_data (source, "status");
+    search = g_object_get_data (source, "search");
+
+    gtk_list_store_clear (store);
+
+    if (!results) {
+        gtk_label_set_text (GTK_LABEL (status),
+            error ? error->message : _("Search failed."));
+        goto enable;
+    }
+
+    for (guint i = 0; i < results->len; i++) {
+        WeatherGeoResult *r = g_ptr_array_index (results, i);
+        GtkTreeIter iter;
+        gchar *label = g_strdup_printf (
+            "%s, %s, %s%s%s",
+            r->name ? r->name : "",
+            r->region ? r->region : "",
+            r->country ? r->country : "",
+            r->postal_code && *r->postal_code ? ", " : "",
+            r->postal_code ? r->postal_code : "");
+
+        gtk_list_store_append (store, &iter);
+        gtk_list_store_set (store, &iter,
+            0, label,
+            1, r->latitude,
+            2, r->longitude,
+            -1);
+
+        g_free (label);
+    }
+
+    message = g_strdup_printf (
+        _("Locations found: %u"), results->len);
+
+    gtk_label_set_text (GTK_LABEL (status), message);
+    g_free (message);
+
+    if (results->len) {
+        GtkWidget *tree = g_object_get_data (source, "tree");
+        GtkTreePath *path = gtk_tree_path_new_first ();
+
+        gtk_tree_view_set_cursor (
+            GTK_TREE_VIEW (tree), path, NULL, FALSE);
+        gtk_tree_path_free (path);
+        gtk_widget_grab_focus (tree);
+    }
+
+enable:
+    gtk_widget_set_sensitive (search, TRUE);
+    gtk_dialog_set_response_sensitive (
+        GTK_DIALOG (dialog), GTK_RESPONSE_ACCEPT,
+        results && results->len > 0);
+
+done:
+    if (results)
+        g_ptr_array_unref (results);
+
+    g_clear_error (&error);
+}
+
+static void
+geo_search_start (GtkWidget *widget, gpointer data)
+{
+    GtkWidget *dialog = data;
+    GtkWidget *entry = g_object_get_data (
+        G_OBJECT (dialog), "query");
+    GtkWidget *country = g_object_get_data (
+        G_OBJECT (dialog), "country");
+    GtkWidget *status = g_object_get_data (
+        G_OBJECT (dialog), "status");
+    GtkWidget *search = g_object_get_data (
+        G_OBJECT (dialog), "search");
+    GeoSearchRequest *request;
+    GTask *task;
+
+    (void) widget;
+
+    if (!gtk_widget_get_sensitive (search))
+        return;
+
+    if (!*gtk_entry_get_text (GTK_ENTRY (entry))) {
+        gtk_label_set_text (GTK_LABEL (status),
+            _("Enter a city or postal code."));
+        return;
+    }
+
+    request = g_new0 (GeoSearchRequest, 1);
+
+    request->database = g_build_filename (
+        WEATHER_GEODATA_DIR, "locations.db", NULL);
+
+    request->query = g_strdup (
+        gtk_entry_get_text (GTK_ENTRY (entry)));
+    request->country = g_strdup (
+        gtk_entry_get_text (GTK_ENTRY (country)));
+
+    g_strstrip (request->country);
+
+    gtk_widget_set_sensitive (search, FALSE);
+    gtk_dialog_set_response_sensitive (
+        GTK_DIALOG (dialog), GTK_RESPONSE_ACCEPT, FALSE);
+
+    gtk_label_set_text (GTK_LABEL (status),
+        _("Searching for locations..."));
+
+    task = g_task_new (dialog, NULL,
+        geo_search_finished, NULL);
+
+    g_task_set_task_data (task, request,
+        (GDestroyNotify) geo_search_request_free);
+
+    g_task_run_in_thread (task, geo_search_worker);
+    g_object_unref (task);
+}
+
+static void
+geo_search_closed (GtkWidget *dialog, gpointer data)
+{
+    (void) data;
+
+    g_object_set_data (G_OBJECT (dialog),
+        "closed", GINT_TO_POINTER (1));
+}
+
+static void
+open_geo_search (GtkButton *button, gpointer data)
+{
+    GtkWidget *apply = data;
+    GtkWidget *parent = gtk_widget_get_toplevel (
+        GTK_WIDGET (button));
+
+    GtkWidget *dialog = gtk_dialog_new_with_buttons (
+        _("Find a Location"),
+        GTK_IS_WINDOW (parent) ? GTK_WINDOW (parent) : NULL,
+        GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+        _("_Cancel"), GTK_RESPONSE_CANCEL,
+        _("_Use Selected Location"), GTK_RESPONSE_ACCEPT,
+        NULL);
+
+    GtkWidget *box = gtk_dialog_get_content_area (
+        GTK_DIALOG (dialog));
+    GtkWidget *query = gtk_entry_new ();
+    GtkWidget *country = gtk_entry_new ();
+    GtkWidget *search = gtk_button_new_with_mnemonic (
+        _("_Search"));
+    GtkWidget *status = gtk_label_new (
+        _("Enter a city or postal code."));
+    GtkWidget *scroll = gtk_scrolled_window_new (NULL, NULL);
+
+    GtkListStore *store = gtk_list_store_new (
+        3, G_TYPE_STRING, G_TYPE_DOUBLE, G_TYPE_DOUBLE);
+
+    GtkWidget *tree = gtk_tree_view_new_with_model (
+        GTK_TREE_MODEL (store));
+
+    GtkWidget *label;
+
+    gtk_window_set_default_size (
+        GTK_WINDOW (dialog), 600, 400);
+
+    gtk_container_set_border_width (
+        GTK_CONTAINER (box), 12);
+    gtk_box_set_spacing (GTK_BOX (box), 6);
+
+    label = gtk_label_new_with_mnemonic (
+        _("_City or postal code:"));
+    gtk_label_set_mnemonic_widget (GTK_LABEL (label), query);
+    gtk_box_pack_start (GTK_BOX (box), label, FALSE, FALSE, 0);
+    gtk_box_pack_start (GTK_BOX (box), query, FALSE, FALSE, 0);
+
+    label = gtk_label_new_with_mnemonic (
+        _("Country _code (optional, for example US or GB):"));
+    gtk_label_set_mnemonic_widget (GTK_LABEL (label), country);
+    gtk_entry_set_max_length (GTK_ENTRY (country), 2);
+    gtk_box_pack_start (GTK_BOX (box), label, FALSE, FALSE, 0);
+    gtk_box_pack_start (GTK_BOX (box), country, FALSE, FALSE, 0);
+
+    gtk_box_pack_start (GTK_BOX (box), search, FALSE, FALSE, 0);
+    gtk_box_pack_start (GTK_BOX (box), status, FALSE, FALSE, 0);
+
+    gtk_tree_view_insert_column_with_attributes (
+        GTK_TREE_VIEW (tree), -1, _("Matching locations"),
+        gtk_cell_renderer_text_new (), "text", 0, NULL);
+
+    atk_object_set_name (gtk_widget_get_accessible (tree),
+        _("Matching locations"));
+
+    gtk_container_add (GTK_CONTAINER (scroll), tree);
+    gtk_box_pack_start (GTK_BOX (box), scroll, TRUE, TRUE, 0);
+
+    g_object_set_data (G_OBJECT (dialog), "query", query);
+    g_object_set_data (G_OBJECT (dialog), "country", country);
+    g_object_set_data (G_OBJECT (dialog), "search", search);
+    g_object_set_data (G_OBJECT (dialog), "status", status);
+    g_object_set_data (G_OBJECT (dialog), "store", store);
+    g_object_set_data (G_OBJECT (dialog), "tree", tree);
+
+    g_signal_connect (search, "clicked",
+        G_CALLBACK (geo_search_start), dialog);
+    g_signal_connect (query, "activate",
+        G_CALLBACK (geo_search_start), dialog);
+    g_signal_connect (country, "activate",
+        G_CALLBACK (geo_search_start), dialog);
+    g_signal_connect (dialog, "destroy",
+        G_CALLBACK (geo_search_closed), NULL);
+
+    gtk_dialog_set_response_sensitive (
+        GTK_DIALOG (dialog), GTK_RESPONSE_ACCEPT, FALSE);
+
+    gtk_widget_show_all (dialog);
+    gtk_widget_grab_focus (query);
+
+    if (gtk_dialog_run (GTK_DIALOG (dialog)) ==
+        GTK_RESPONSE_ACCEPT) {
+
+        GtkTreeSelection *selection =
+            gtk_tree_view_get_selection (GTK_TREE_VIEW (tree));
+        GtkTreeIter iter;
+
+        if (gtk_tree_selection_get_selected (
+                selection, NULL, &iter)) {
+            gchar *name = NULL;
+            gdouble lat, lon;
+
+            gtk_tree_model_get (GTK_TREE_MODEL (store),
+                &iter, 0, &name, 1, &lat, 2, &lon, -1);
+
+            gtk_combo_box_set_active_id (
+                GTK_COMBO_BOX (g_object_get_data (
+                    G_OBJECT (apply), "method")), "manual");
+
+            gtk_spin_button_set_value (
+                GTK_SPIN_BUTTON (g_object_get_data (
+                    G_OBJECT (apply), "latitude")), lat);
+
+            gtk_spin_button_set_value (
+                GTK_SPIN_BUTTON (g_object_get_data (
+                    G_OBJECT (apply), "longitude")), lon);
+
+            gtk_entry_set_text (
+                GTK_ENTRY (g_object_get_data (
+                    G_OBJECT (apply), "name")), name);
+
+            g_free (name);
+        }
+    }
+
+    gtk_widget_destroy (dialog);
+    g_object_unref (store);
+}
+
+static void
+location_control_visibility (GtkComboBox *combo, gpointer data)
+{
+    GtkWidget *grid = data;
+    const gchar *method = gtk_combo_box_get_active_id (combo);
+    gboolean manual = g_strcmp0 (method, "manual") == 0;
+    gboolean station = g_strcmp0 (method, "station") == 0;
+    const gchar *station_keys[] = {
+        "station-label", "station-tree", "station-find"
+    };
+
+    for (gint row = 1; row <= 3; row++) {
+        for (gint col = 0; col <= 1; col++) {
+            GtkWidget *widget = gtk_grid_get_child_at (
+                GTK_GRID (grid), col, row);
+
+            gtk_widget_set_no_show_all (widget, !manual);
+            gtk_widget_set_visible (widget, manual);
+        }
+    }
+
+    GtkWidget *find = gtk_grid_get_child_at (
+        GTK_GRID (grid), 0, 5);
+
+    gtk_widget_set_no_show_all (find, !manual);
+    gtk_widget_set_visible (find, manual);
+
+    for (guint i = 0; i < G_N_ELEMENTS (station_keys); i++) {
+        GtkWidget *widget = g_object_get_data (
+            G_OBJECT (combo), station_keys[i]);
+
+        if (widget) {
+            gtk_widget_set_no_show_all (widget, !station);
+            gtk_widget_set_visible (widget, station);
+        }
+    }
+}
+
+static GtkWidget *
+add_location_controls (GtkWidget *box, MateWeatherApplet *applet)
+{
+    GtkWidget *grid = gtk_grid_new ();
+    GtkWidget *combo = gtk_combo_box_text_new ();
+    GtkWidget *lat = gtk_spin_button_new_with_range (-90, 90, 0.0001);
+    GtkWidget *lon = gtk_spin_button_new_with_range (-180, 180, 0.0001);
+    GtkWidget *name = gtk_entry_new ();
+    GtkWidget *button = gtk_button_new_with_mnemonic (
+        _("_Apply Location"));
+    GtkWidget *controls[] = {combo, lat, lon, name};
+    const gchar *labels[] = {
+        _("_Location method:"),
+        _("L_atitude:"),
+        _("L_ongitude:"),
+        _("Location _name:")
+    };
+    gchar *method;
+    gchar *saved_name;
+
+    gtk_grid_set_row_spacing (GTK_GRID (grid), 6);
+    gtk_grid_set_column_spacing (GTK_GRID (grid), 12);
+
+    gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (combo),
+        "station", _("Weather station"));
+    gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (combo),
+        "manual", _("Manual coordinates"));
+    gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (combo),
+        "automatic", _("Automatic location"));
+
+
+    method = g_settings_get_string (
+        applet->settings, "location-method");
+    gtk_combo_box_set_active_id (GTK_COMBO_BOX (combo), method);
+    g_free (method);
+
+    gtk_spin_button_set_digits (GTK_SPIN_BUTTON (lat), 4);
+    gtk_spin_button_set_digits (GTK_SPIN_BUTTON (lon), 4);
+
+    gtk_spin_button_set_value (GTK_SPIN_BUTTON (lat),
+        g_settings_get_double (applet->settings, "latitude"));
+    gtk_spin_button_set_value (GTK_SPIN_BUTTON (lon),
+        g_settings_get_double (applet->settings, "longitude"));
+
+    saved_name = g_settings_get_string (
+        applet->settings, "coordinate-name");
+    gtk_entry_set_text (GTK_ENTRY (name), saved_name);
+    g_free (saved_name);
+
+    for (guint i = 0; i < G_N_ELEMENTS (controls); i++) {
+        GtkWidget *label = gtk_label_new_with_mnemonic (labels[i]);
+        gtk_label_set_xalign (GTK_LABEL (label), 0);
+        gtk_label_set_mnemonic_widget (GTK_LABEL (label), controls[i]);
+        gtk_grid_attach (GTK_GRID (grid), label, 0, i, 1, 1);
+        gtk_grid_attach (GTK_GRID (grid), controls[i], 1, i, 1, 1);
+    }
+
+    g_object_set_data (G_OBJECT (button), "method", combo);
+    g_object_set_data (G_OBJECT (button), "latitude", lat);
+    g_object_set_data (G_OBJECT (button), "longitude", lon);
+    g_object_set_data (G_OBJECT (button), "name", name);
+
+    g_signal_connect (button, "clicked",
+        G_CALLBACK (apply_coordinate_location), applet);
+
+    gtk_grid_attach (GTK_GRID (grid), button, 0, 4, 2, 1);
+    GtkWidget *find = gtk_button_new_with_mnemonic (
+        _("_Find a City or Postal Code"));
+
+    g_signal_connect (find, "clicked",
+        G_CALLBACK (open_geo_search), button);
+
+    gtk_grid_attach (GTK_GRID (grid), find, 0, 5, 2, 1);
+
+    gtk_box_pack_start (GTK_BOX (box), grid, FALSE, FALSE, 0);
+    gtk_widget_show_all (grid);
+
+    g_signal_connect (combo, "changed",
+        G_CALLBACK (location_control_visibility), grid);
+
+    location_control_visibility (GTK_COMBO_BOX (combo), grid);
+
+    return combo;
+}
+
 static void
 mateweather_pref_create (MateWeatherPref* pref)
 {
@@ -1109,7 +1579,10 @@ mateweather_pref_create (MateWeatherPref* pref)
 	gtk_container_set_border_width (GTK_CONTAINER (pref_loc_hbox), 12);
 	gtk_container_add (GTK_CONTAINER (pref->priv->notebook), pref_loc_hbox);
 
-	tree_label = gtk_label_new_with_mnemonic (_("_Select a location:"));
+	GtkWidget *location_combo = add_location_controls (
+        pref_loc_hbox, pref->priv->applet);
+
+    tree_label = gtk_label_new_with_mnemonic (_("_Select a location:"));
 	gtk_label_set_xalign (GTK_LABEL (tree_label), 0.0);
 	gtk_box_pack_start (GTK_BOX (pref_loc_hbox), tree_label, FALSE, FALSE, 0);
 
@@ -1148,6 +1621,17 @@ mateweather_pref_create (MateWeatherPref* pref)
 	gtk_box_pack_start (GTK_BOX (pref_find_hbox), pref->priv->find_next_btn, FALSE, FALSE, 0);
 
 	gtk_box_pack_start (GTK_BOX (pref_loc_hbox), pref_find_hbox, FALSE, FALSE, 0);
+
+    g_object_set_data (G_OBJECT (location_combo),
+        "station-label", tree_label);
+    g_object_set_data (G_OBJECT (location_combo),
+        "station-tree", scrolled_window);
+    g_object_set_data (G_OBJECT (location_combo),
+        "station-find", pref_find_hbox);
+
+    location_control_visibility (
+        GTK_COMBO_BOX (location_combo),
+        gtk_widget_get_parent (location_combo));
 
 	if ( ! g_settings_is_writable (pref->priv->applet->settings, "location0"))
 	{
