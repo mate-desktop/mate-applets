@@ -1148,6 +1148,44 @@ open_geo_search (GtkButton *button, gpointer data)
 }
 
 static void
+location_control_visibility (GtkComboBox *combo, gpointer data)
+{
+    GtkWidget *grid = data;
+    const gchar *method = gtk_combo_box_get_active_id (combo);
+    gboolean manual = g_strcmp0 (method, "manual") == 0;
+    gboolean station = g_strcmp0 (method, "station") == 0;
+    const gchar *station_keys[] = {
+        "station-label", "station-tree", "station-find"
+    };
+
+    for (gint row = 1; row <= 3; row++) {
+        for (gint col = 0; col <= 1; col++) {
+            GtkWidget *widget = gtk_grid_get_child_at (
+                GTK_GRID (grid), col, row);
+
+            gtk_widget_set_no_show_all (widget, !manual);
+            gtk_widget_set_visible (widget, manual);
+        }
+    }
+
+    GtkWidget *find = gtk_grid_get_child_at (
+        GTK_GRID (grid), 0, 5);
+
+    gtk_widget_set_no_show_all (find, !manual);
+    gtk_widget_set_visible (find, manual);
+
+    for (guint i = 0; i < G_N_ELEMENTS (station_keys); i++) {
+        GtkWidget *widget = g_object_get_data (
+            G_OBJECT (combo), station_keys[i]);
+
+        if (widget) {
+            gtk_widget_set_no_show_all (widget, !station);
+            gtk_widget_set_visible (widget, station);
+        }
+    }
+}
+
+static GtkWidget *
 add_location_controls (GtkWidget *box, MateWeatherApplet *applet)
 {
     GtkWidget *grid = gtk_grid_new ();
@@ -1223,6 +1261,13 @@ add_location_controls (GtkWidget *box, MateWeatherApplet *applet)
 
     gtk_box_pack_start (GTK_BOX (box), grid, FALSE, FALSE, 0);
     gtk_widget_show_all (grid);
+
+    g_signal_connect (combo, "changed",
+        G_CALLBACK (location_control_visibility), grid);
+
+    location_control_visibility (GTK_COMBO_BOX (combo), grid);
+
+    return combo;
 }
 
 static void
@@ -1536,7 +1581,7 @@ mateweather_pref_create (MateWeatherPref* pref)
 	gtk_container_set_border_width (GTK_CONTAINER (pref_loc_hbox), 12);
 	gtk_container_add (GTK_CONTAINER (pref->priv->notebook), pref_loc_hbox);
 
-	add_location_controls (
+	GtkWidget *location_combo = add_location_controls (
         pref_loc_hbox, pref->priv->applet);
 
     tree_label = gtk_label_new_with_mnemonic (_("_Select a location:"));
@@ -1578,6 +1623,17 @@ mateweather_pref_create (MateWeatherPref* pref)
 	gtk_box_pack_start (GTK_BOX (pref_find_hbox), pref->priv->find_next_btn, FALSE, FALSE, 0);
 
 	gtk_box_pack_start (GTK_BOX (pref_loc_hbox), pref_find_hbox, FALSE, FALSE, 0);
+
+    g_object_set_data (G_OBJECT (location_combo),
+        "station-label", tree_label);
+    g_object_set_data (G_OBJECT (location_combo),
+        "station-tree", scrolled_window);
+    g_object_set_data (G_OBJECT (location_combo),
+        "station-find", pref_find_hbox);
+
+    location_control_visibility (
+        GTK_COMBO_BOX (location_combo),
+        gtk_widget_get_parent (location_combo));
 
 	if ( ! g_settings_is_writable (pref->priv->applet->settings, "location0"))
 	{
