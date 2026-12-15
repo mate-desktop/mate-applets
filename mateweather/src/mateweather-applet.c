@@ -574,6 +574,14 @@ update_finish (WeatherInfo *info, gpointer data)
 
         /* update tooltip */
         s = weather_info_get_weather_summary (info);
+
+        if (weather_info_is_coordinate (info)) {
+            gchar *summary = g_strdup_printf ("%s\\n%s", s,
+                _("Modeled weather provided by MET Norway"));
+            g_free (s);
+            s = summary;
+        }
+
         gtk_widget_set_tooltip_text (GTK_WIDGET (gw_applet->applet), s);
         g_free (s);
 
