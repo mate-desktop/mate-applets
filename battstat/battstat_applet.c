@@ -181,40 +181,44 @@ get_remaining (BatteryStatus *info)
     else
         if (hours == 0)
             if (!info->on_ac_power)
-                return g_strdup_printf (ngettext ("%d minute (%d%%) remaining",
-                                                  "%d minutes (%d%%) remaining",
-                                                  mins),
+                return g_strdup_printf (dngettext (GETTEXT_PACKAGE,
+                                                   "%d minute (%d%%) remaining",
+                                                   "%d minutes (%d%%) remaining",
+                                                   mins),
                                         mins, info->percent);
             else
-                return g_strdup_printf (ngettext ("%d minute until charged (%d%%)",
-                                                  "%d minutes until charged (%d%%)",
-                                                  mins),
+                return g_strdup_printf (dngettext (GETTEXT_PACKAGE,
+                                                   "%d minute until charged (%d%%)",
+                                                   "%d minutes until charged (%d%%)",
+                                                   mins),
                                         mins, info->percent);
         else if (mins == 0)
             if (!info->on_ac_power)
-                return g_strdup_printf (ngettext ("%d hour (%d%%) remaining",
-                                                  "%d hours (%d%%) remaining",
-                                                  hours),
+                return g_strdup_printf (dngettext (GETTEXT_PACKAGE,
+                                                   "%d hour (%d%%) remaining",
+                                                   "%d hours (%d%%) remaining",
+                                                   hours),
                                         hours, info->percent);
             else
-                return g_strdup_printf (ngettext ("%d hour until charged (%d%%)",
-                                                  "%d hours until charged (%d%%)",
-                                                  hours),
+                return g_strdup_printf (dngettext (GETTEXT_PACKAGE,
+                                                   "%d hour until charged (%d%%)",
+                                                   "%d hours until charged (%d%%)",
+                                                   hours),
                                         hours, info->percent);
         else
             if (!info->on_ac_power)
                 /* TRANSLATOR: "%d %s %d %s" are "%d hours %d minutes"
                  * Swap order with "%2$s %2$d %1$s %1$d if needed */
                 return g_strdup_printf (_("%d %s %d %s (%d%%) remaining"),
-                                        hours, ngettext ("hour", "hours", hours),
-                                        mins, ngettext ("minute", "minutes", mins),
+                                        hours, dngettext (GETTEXT_PACKAGE, "hour", "hours", hours),
+                                        mins, dngettext (GETTEXT_PACKAGE, "minute", "minutes", mins),
                                         info->percent);
             else
                 /* TRANSLATOR: "%d %s %d %s" are "%d hours %d minutes"
                  * Swap order with "%2$s %2$d %1$s %1$d if needed */
                 return g_strdup_printf (_("%d %s %d %s until charged (%d%%)"),
-                                        hours, ngettext ("hour", "hours", hours),
-                                        mins, ngettext ("minute", "minutes", mins),
+                                        hours, dngettext (GETTEXT_PACKAGE, "hour", "hours", hours),
+                                        mins, dngettext (GETTEXT_PACKAGE, "minute", "minutes", mins),
                                         info->percent);
 }
 
@@ -379,11 +383,12 @@ battery_low_update_text (ProgressData  *battstat,
     }
     else
     {
-      remaining = g_strdup_printf (ngettext ("You have %d minute of battery power "
-                                             "remaining (%d%% of the total capacity).",
-                                             "You have %d minutes of battery power "
-                                             "remaining (%d%% of the total capacity).",
-                                             info->minutes),
+      remaining = g_strdup_printf (dngettext (GETTEXT_PACKAGE,
+                                              "You have %d minute of battery power "
+                                              "remaining (%d%% of the total capacity).",
+                                              "You have %d minutes of battery power "
+                                              "remaining (%d%% of the total capacity).",
+                                              info->minutes),
                                    info->minutes,
                                    info->percent);
     }
@@ -840,7 +845,8 @@ about_cb (GtkAction *action, ProgressData *battstat)
         *p = _(*p);
 #endif
 
-    gtk_show_about_dialog (NULL,
+    GtkWidget *about = g_object_new (GTK_TYPE_ABOUT_DIALOG,
+                           "program-name",       _("Battery Charge Monitor"),
                            "title",              _("About Battery Charge Monitor"),
                            "version",            VERSION,
                            "copyright",          _("Copyright \xc2\xa9 2000 The Gnulix Society\n"
@@ -853,6 +859,9 @@ about_cb (GtkAction *action, ProgressData *battstat)
                            "logo-icon-name",     "battery",
                            NULL);
 
+    g_signal_connect_swapped (about, "response",
+                              G_CALLBACK (gtk_widget_destroy), about);
+    gtk_widget_show (about);
     g_free (comments);
 }
 
@@ -1132,9 +1141,8 @@ battstat_applet_fill (MatePanelApplet *applet)
 
 #ifndef ENABLE_IN_PROCESS
     g_set_application_name (_("Battery Charge Monitor"));
-#endif
-
     gtk_window_set_default_icon_name ("battery");
+#endif
 
     mate_panel_applet_set_flags (applet,
                                  MATE_PANEL_APPLET_EXPAND_MINOR);

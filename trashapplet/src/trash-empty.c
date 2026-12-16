@@ -19,8 +19,12 @@
  * 02110-1301, USA.
  */
 
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
+
 #include <gio/gio.h>
-#include <glib/gi18n.h>
+#include <glib/gi18n-lib.h>
 
 #include "trash-empty.h"
 #include "config.h"
@@ -230,7 +234,11 @@ trash_empty_start (GtkWidget *parent)
   GTask      *task;
   gint i;
 
-  builder = gtk_builder_new_from_resource (GRESOURCE "trashapplet-empty-progress.ui");
+  builder = gtk_builder_new ();
+  gtk_builder_set_translation_domain (builder, GETTEXT_PACKAGE);
+  gtk_builder_add_from_resource (builder,
+                                 GRESOURCE "trashapplet-empty-progress.ui",
+                                 NULL);
 
   for (i = 0; i < G_N_ELEMENTS (widgets); i++)
     {

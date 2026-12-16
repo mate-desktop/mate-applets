@@ -40,9 +40,6 @@ stickynote_show_notes (gboolean visible)
 
     if (stickynotes->visible == visible) return;
 
-    if (g_settings_get_boolean (stickynotes->settings, "click-hide") && !visible)
-        return;
-
     stickynotes->visible = visible;
 
     for (l = stickynotes->notes; l; l = l->next) {
@@ -54,6 +51,19 @@ stickynote_show_notes (gboolean visible)
 static void
 stickynote_toggle_notes_visible (void)
 {
+    StickyNote *note;
+    GList *l;
+
+    if (stickynotes->visible) {
+        if (!g_settings_get_boolean (stickynotes->settings, "click-hide")) {
+            for (l = stickynotes->notes; l; l = l->next) {
+                note = l->data;
+                gtk_window_present (GTK_WINDOW (note->w_window));
+            }
+            return;
+        }
+    }
+
     stickynote_show_notes (!stickynotes->visible);
 }
 
@@ -347,6 +357,7 @@ menu_destroy_all_cb (GtkAction         *action,
     GtkBuilder *builder;
 
     builder = gtk_builder_new ();
+    gtk_builder_set_translation_domain (builder, GETTEXT_PACKAGE);
     gtk_builder_add_from_resource (builder,
                                    GRESOURCE "sticky-notes-delete-all.ui",
                                    NULL);
@@ -452,7 +463,8 @@ menu_about_cb (GtkAction         *action,
         *p = _(*p);
 #endif
 
-    gtk_show_about_dialog (NULL,
+    GtkWidget *about = g_object_new (GTK_TYPE_ABOUT_DIALOG,
+                           "program-name",       _("Sticky Notes"),
                            "title",              _("About Sticky Notes"),
                            "version",            VERSION,
                            "copyright",          _("Copyright \xc2\xa9 2002-2003 Loban A Rahman\n"
@@ -465,6 +477,10 @@ menu_about_cb (GtkAction         *action,
                            "translator-credits", _("translator-credits"),
                            "logo-icon-name",     "mate-sticky-notes-applet",
                            NULL);
+
+    g_signal_connect_swapped (about, "response",
+                              G_CALLBACK (gtk_widget_destroy), about);
+    gtk_widget_show (about);
 }
 
 /* Preferences Callback : Save. */

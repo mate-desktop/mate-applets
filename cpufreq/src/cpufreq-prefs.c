@@ -24,7 +24,7 @@
 #endif
 
 #include <gtk/gtk.h>
-#include <glib/gi18n.h>
+#include <glib/gi18n-lib.h>
 #include <gio/gio.h>
 
 #include "cpufreq-prefs.h"
@@ -669,7 +669,11 @@ cpufreq_prefs_dialog_create (CPUFreqPrefs *prefs)
 {
     GtkBuilder *builder;
 
-    builder = gtk_builder_new_from_resource (CPUFREQ_RESOURCE_PATH "cpufreq-preferences.ui");
+    builder = gtk_builder_new ();
+    gtk_builder_set_translation_domain (builder, GETTEXT_PACKAGE);
+    gtk_builder_add_from_resource (builder,
+                                   CPUFREQ_RESOURCE_PATH "cpufreq-preferences.ui",
+                                   NULL);
 
     prefs->priv->dialog = GTK_WIDGET (gtk_builder_get_object (builder, "prefs_dialog"));
 

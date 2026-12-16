@@ -56,7 +56,8 @@ about_cb (GtkAction       *action,
         *p = _(*p);
 #endif
 
-    gtk_show_about_dialog (NULL,
+    GtkWidget *about = g_object_new (GTK_TYPE_ABOUT_DIALOG,
+    "program-name",          _("System Monitor"),
     "title",                 _("About System Monitor"),
     "version",               VERSION,
     "copyright",             _("Copyright \xc2\xa9 1999-2005 Free Software Foundation and others\n"
@@ -69,6 +70,10 @@ about_cb (GtkAction       *action,
     "translator-credits",    _("translator-credits"),
     "logo-icon-name",        "utilities-system-monitor",
     NULL);
+
+    g_signal_connect_swapped (about, "response",
+                              G_CALLBACK (gtk_widget_destroy), about);
+    gtk_widget_show (about);
 }
 
 static void
@@ -497,9 +502,8 @@ multiload_applet_new(MatePanelApplet *applet, const gchar *iid, gpointer data)
 
 #ifndef ENABLE_IN_PROCESS
     g_set_application_name (_("System Monitor"));
-#endif
-
     gtk_window_set_default_icon_name ("utilities-system-monitor");
+#endif
 
     ma->settings = mate_panel_applet_settings_new (applet, "org.mate.panel.applet.multiload");
     mate_panel_applet_set_flags (applet, MATE_PANEL_APPLET_EXPAND_MINOR);

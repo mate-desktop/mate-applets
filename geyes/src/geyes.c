@@ -206,7 +206,8 @@ about_cb (GtkAction  *action,
         *p = _(*p);
 #endif
 
-    gtk_show_about_dialog (NULL,
+    GtkWidget *about = g_object_new (GTK_TYPE_ABOUT_DIALOG,
+                           "program-name",       _("Eyes"),
                            "title",              _("About Eyes"),
                            "version",            VERSION,
                            "comments",           _("A goofy set of eyes for the MATE "
@@ -218,6 +219,10 @@ about_cb (GtkAction  *action,
                            "translator-credits", _("translator-credits"),
                            "logo-icon-name",     "mate-eyes-applet",
                            NULL);
+
+    g_signal_connect_swapped (about, "response",
+                              G_CALLBACK (gtk_widget_destroy), about);
+    gtk_widget_show (about);
 }
 
 static gboolean
@@ -229,8 +234,11 @@ properties_load (EyesApplet *eyes_applet)
     theme_path = g_settings_get_string (eyes_applet->settings,
                                         GEYES_SETTINGS_THEME_PATH_KEY);
 
-    if (theme_path == NULL)
+    /* An unset key reads back as "", never NULL. */
+    if (theme_path == NULL || *theme_path == '\0') {
+        g_free (theme_path);
         theme_path = g_strdup (GEYES_THEMES_DIR "Default-tiny");
+    }
 
     result = load_theme (eyes_applet, theme_path);
     g_free (theme_path);
@@ -416,8 +424,8 @@ geyes_applet_fill (MatePanelApplet *applet)
 
 #ifndef ENABLE_IN_PROCESS
     g_set_application_name (_("Eyes"));
-#endif
     gtk_window_set_default_icon_name ("mate-eyes-applet");
+#endif
     mate_panel_applet_set_flags (applet, MATE_PANEL_APPLET_EXPAND_MINOR);
 
     eyes_applet = create_eyes (applet);

@@ -21,7 +21,7 @@
 
 #include <config.h>
 #include <glib.h>
-#include <glib/gi18n.h>
+#include <glib/gi18n-lib.h>
 #include <gio/gio.h>
 #include <gtk/gtk.h>
 #include <json-glib/json-glib.h>
@@ -435,7 +435,7 @@ invest_applet_about_cb (GtkAction    *action,
         NULL
     };
 
-    gtk_show_about_dialog (NULL,
+    GtkWidget *about = g_object_new (GTK_TYPE_ABOUT_DIALOG,
                            "program-name", _("Invest"),
                            "logo-icon-name", "mate-invest-applet",
                            "version", VERSION,
@@ -443,6 +443,10 @@ invest_applet_about_cb (GtkAction    *action,
                            "copyright", "Copyright \xc2\xa9 2004-2005 Raphael Slinckx\nCopyright \xc2\xa9 2009-2010 Enrico Minack\nCopyright \xc2\xa9 2012-2025 MATE developers",
                            "authors", authors,
                            NULL);
+
+    g_signal_connect_swapped (about, "response",
+                              G_CALLBACK (gtk_widget_destroy), about);
+    gtk_widget_show (about);
 }
 
 static gboolean
@@ -603,8 +607,8 @@ invest_applet_factory (MatePanelApplet *applet,
 
 #ifndef ENABLE_IN_PROCESS
         g_set_application_name (_("Investment Applet"));
-#endif
         gtk_window_set_default_icon_name ("mate-invest-applet");
+#endif
 
         /* Set applet flags first */
         mate_panel_applet_set_flags (applet, MATE_PANEL_APPLET_EXPAND_MINOR);

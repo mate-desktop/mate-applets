@@ -113,6 +113,7 @@ stickynote_new_aux (GdkScreen *screen,
     note = g_new (StickyNote, 1);
 
     builder = gtk_builder_new ();
+    gtk_builder_set_translation_domain (builder, GETTEXT_PACKAGE);
     gtk_builder_add_from_resource (builder,
                                    GRESOURCE "sticky-notes-note.ui",
                                    NULL);
@@ -371,7 +372,7 @@ stickynote_new_aux (GdkScreen *screen,
                       note);
 
     g_signal_connect (note->w_properties, "delete-event",
-                      G_CALLBACK (gtk_widget_hide),
+                      G_CALLBACK (gtk_widget_hide_on_delete),
                       note);
 
     g_signal_connect_after (note->w_window, "key-press-event",
@@ -828,6 +829,7 @@ stickynotes_remove (StickyNote *note)
     GtkWidget  *dialog;
 
     builder = gtk_builder_new ();
+    gtk_builder_set_translation_domain (builder, GETTEXT_PACKAGE);
     gtk_builder_add_from_resource (builder,
                                    GRESOURCE "sticky-notes-delete.ui",
                                    NULL);

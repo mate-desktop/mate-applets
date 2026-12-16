@@ -27,7 +27,7 @@
 
 #include <string.h>
 
-#include <glib/gi18n.h>
+#include <glib/gi18n-lib.h>
 #include <gdk/gdkx.h>
 #include <gtk/gtk.h>
 #include <gdk/gdkkeysyms.h>
@@ -65,7 +65,7 @@ static void trash_applet_show_help   (GtkAction   *action,
                                       TrashApplet *applet);
 
 static const GtkActionEntry trash_applet_menu_actions [] = {
-	{ "EmptyTrash", "edit-clear", N_("_Empty Trash"),
+	{ "EmptyTrash", "edit-clear-all", N_("_Empty Trash"),
 	  NULL, NULL,
 	  G_CALLBACK (trash_applet_do_empty) },
 	{ "OpenTrash", "document-open", N_("_Open Trash"),
@@ -127,9 +127,10 @@ trash_applet_monitor_changed (TrashApplet *applet)
 
       if (items)
         {
-          text = g_strdup_printf (ngettext ("%d Item in Trash",
-                                            "%d Items in Trash",
-                                            items), items);
+          text = g_strdup_printf (dngettext (GETTEXT_PACKAGE,
+                                             "%d Item in Trash",
+                                             "%d Items in Trash",
+                                             items), items);
         }
       else
         text = g_strdup (_("No Items in Trash"));
@@ -424,7 +425,8 @@ trash_applet_show_about (GtkAction   *action,
     *p = _(*p);
 #endif
 
-  gtk_show_about_dialog (NULL,
+  GtkWidget *about = g_object_new (GTK_TYPE_ABOUT_DIALOG,
+                         "program-name", _("Trash Applet"),
                          "title", _("About Trash Applet"),
                          "version", VERSION,
                          "copyright", _("Copyright \xc2\xa9 2004 Michiel Sikkes\n"
@@ -438,6 +440,10 @@ trash_applet_show_about (GtkAction   *action,
                          "translator-credits", _("translator-credits"),
                          "logo_icon_name", "user-trash-full",
                          NULL);
+
+    g_signal_connect_swapped (about, "response",
+                              G_CALLBACK (gtk_widget_destroy), about);
+    gtk_widget_show (about);
 }
 
 static gboolean
@@ -625,9 +631,8 @@ trash_applet_factory (MatePanelApplet *applet,
 
 #ifndef ENABLE_IN_PROCESS
       g_set_application_name (_("Trash Applet"));
-#endif
-
       gtk_window_set_default_icon_name ("user-trash");
+#endif
 
       /* Set up the menu */
       action_group = gtk_action_group_new ("Trash Applet Actions");

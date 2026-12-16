@@ -180,8 +180,8 @@ stickynotes_applet_init (MatePanelApplet *mate_panel_applet)
 
 #ifndef ENABLE_IN_PROCESS
     g_set_application_name (_("Sticky Notes"));
-#endif
     gtk_window_set_default_icon_name ("mate-sticky-notes-applet");
+#endif
 
     stickynotes->icon_normal =
         gtk_icon_theme_load_surface (gtk_icon_theme_get_default (),
@@ -244,7 +244,7 @@ stickynotes_applet_init_prefs (void)
 {
 
     stickynotes->builder = gtk_builder_new ();
-
+    gtk_builder_set_translation_domain (stickynotes->builder, GETTEXT_PACKAGE);
     gtk_builder_add_from_resource (stickynotes->builder,
                                    GRESOURCE "sticky-notes-preferences.ui",
                                    NULL);
@@ -638,9 +638,10 @@ stickynotes_applet_update_tooltips (void)
 
     num = g_list_length (stickynotes->notes);
 
-    no_notes = g_strdup_printf (ngettext ("%d note",
-                                          "%d notes",
-                                          num),
+    no_notes = g_strdup_printf (dngettext (GETTEXT_PACKAGE,
+                                           "%d note",
+                                           "%d notes",
+                                           num),
                                 num);
 
     tooltip = g_strdup_printf ("%s\n%s",

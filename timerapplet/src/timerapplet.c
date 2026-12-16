@@ -25,7 +25,7 @@
 #include <config.h>
 
 #include <glib.h>
-#include <glib/gi18n.h>
+#include <glib/gi18n-lib.h>
 #include <gio/gio.h>
 #include <gdk/gdkx.h>
 #include <gtk/gtk.h>
@@ -283,7 +283,8 @@ timer_about_callback (GtkAction *action, TimerApplet *applet)
 {
     const char* authors[] = { "Stefano Karapetsas <stefano@karapetsas.com>", NULL };
 
-    gtk_show_about_dialog(NULL,
+    GtkWidget *about = g_object_new (GTK_TYPE_ABOUT_DIALOG,
+                          "program-name", _("Timer Applet"),
                           "title", _("About Timer Applet"),
                           "version", VERSION,
                           "copyright", _("Copyright \xc2\xa9 2014 Stefano Karapetsas\n"
@@ -293,6 +294,10 @@ timer_about_callback (GtkAction *action, TimerApplet *applet)
                           "translator-credits", _("translator-credits"),
                           "logo-icon-name", APPLET_ICON,
                           NULL);
+
+    g_signal_connect_swapped (about, "response",
+                              G_CALLBACK (gtk_widget_destroy), about);
+    gtk_widget_show (about);
 }
 
 /* calculate duration and save in GSettings */
@@ -316,7 +321,11 @@ timer_preferences_callback (GtkAction *action, TimerApplet *applet)
     GtkDialog *dialog;
     gint duration, hours, minutes, seconds;
 
-    builder = gtk_builder_new_from_resource ("/org/mate/mate-applets/timerapplet/timerapplet-preferences.ui");
+    builder = gtk_builder_new ();
+    gtk_builder_set_translation_domain (builder, GETTEXT_PACKAGE);
+    gtk_builder_add_from_resource (builder,
+                                   "/org/mate/mate-applets/timerapplet/timerapplet-preferences.ui",
+                                   NULL);
 
     dialog = GET_DIALOG ("preferences_dialog");
     applet->hours = GET_SPIN_BUTTON ("hours_spinbutton");
@@ -384,8 +393,8 @@ timer_applet_fill (MatePanelApplet* applet_widget)
 
 #ifndef ENABLE_IN_PROCESS
     g_set_application_name (_("Timer Applet"));
-#endif
     gtk_window_set_default_icon_name (APPLET_ICON);
+#endif
 
     if (!notify_is_initted ())
         notify_init ("timer-applet");

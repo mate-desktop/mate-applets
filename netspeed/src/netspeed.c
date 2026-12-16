@@ -28,7 +28,7 @@
 #include <mate-panel-applet.h>
 #include <mate-panel-applet-gsettings.h>
 #include <glib.h>
-#include <glib/gi18n.h>
+#include <glib/gi18n-lib.h>
 #include <gio/gio.h>
 
 #include "backend.h"
@@ -61,7 +61,7 @@ static const char* wireless_quality_icon [] = {
 
 static const char IN_ICON[] = "go-down";
 static const char OUT_ICON[] = "go-up";
-static const char ERROR_ICON[] = "gtk-dialog-error";
+static const char ERROR_ICON[] = "dialog-error";
 static const char LOGO_ICON[] = "mate-netspeed-applet";
 
 /* How many old in out values do we store?
@@ -217,9 +217,6 @@ change_icons (NetspeedApplet *netspeed)
     out_arrow = gtk_icon_theme_load_surface (netspeed->icon_theme,
                                              OUT_ICON,
                                              16, icon_scale, NULL, 0, NULL);
-
-    /* Set the windowmanager icon for the applet */
-    gtk_window_set_default_icon_name (LOGO_ICON);
 
     gtk_image_set_from_surface (GTK_IMAGE (netspeed->out_pix), out_arrow);
     gtk_image_set_from_surface (GTK_IMAGE (netspeed->in_pix), in_arrow);
@@ -643,19 +640,19 @@ format_time (guint32 sec)
     int hours;
 
     if (sec < 60)
-        return g_strdup_printf (ngettext ("%'" G_GUINT32_FORMAT " second","%'" G_GUINT32_FORMAT " seconds", sec), sec);
+        return g_strdup_printf (dngettext (GETTEXT_PACKAGE, "%'" G_GUINT32_FORMAT " second","%'" G_GUINT32_FORMAT " seconds", sec), sec);
 
     hours = (sec/3600);
     minutes = (sec -(3600*hours))/60;
     seconds = (sec -(3600*hours)-(minutes*60));
 
-    m = g_strdup_printf (ngettext ("%'d minute", "%'d minutes", minutes), minutes);
-    s = g_strdup_printf (ngettext ("%'d secon", "%'d seconds", seconds), seconds);
+    m = g_strdup_printf (dngettext (GETTEXT_PACKAGE, "%'d minute", "%'d minutes", minutes), minutes);
+    s = g_strdup_printf (dngettext (GETTEXT_PACKAGE, "%'d secon", "%'d seconds", seconds), seconds);
     if (sec < 60*60) {
         res = g_strconcat (m, ", ", s, NULL);
     } else {
         char *h;
-        h = g_strdup_printf (ngettext ("%'d hour", "%'d hours", hours), hours);
+        h = g_strdup_printf (dngettext (GETTEXT_PACKAGE, "%'d hour", "%'d hours", hours), hours);
         res = g_strconcat (h, ", ", m, ", ", s, NULL);
         g_free (h);
     }
@@ -1046,7 +1043,8 @@ about_cb (GtkAction *action,
         NULL
     };
 
-    gtk_show_about_dialog (NULL,
+    GtkWidget *about = g_object_new (GTK_TYPE_ABOUT_DIALOG,
+                           "program-name", _("MATE Netspeed"),
                            "title", _("About MATE Netspeed"),
                            "version", VERSION,
                            "copyright", _("Copyright \xc2\xa9 2002-2003 Jörgen Scheibengruber\n"
@@ -1059,6 +1057,10 @@ about_cb (GtkAction *action,
                            "website", PACKAGE_URL,
                            "logo-icon-name", LOGO_ICON,
                             NULL);
+
+    g_signal_connect_swapped (about, "response",
+                              G_CALLBACK (gtk_widget_destroy), about);
+    gtk_widget_show (about);
 }
 
 static void
@@ -1185,7 +1187,11 @@ showinfo_cb (GtkAction      *action,
         return;
     }
 
-    builder = gtk_builder_new_from_resource (NETSPEED_RESOURCE_PATH "netspeed-details.ui");
+    builder = gtk_builder_new ();
+    gtk_builder_set_translation_domain (builder, GETTEXT_PACKAGE);
+    gtk_builder_add_from_resource (builder,
+                                   NETSPEED_RESOURCE_PATH "netspeed-details.ui",
+                                   NULL);
 
     netspeed->details       = GET_WIDGET ("dialog");
     netspeed->drawingarea   = GET_DRAWING_AREA ("drawingarea");
@@ -1577,6 +1583,7 @@ netspeed_applet_factory (MatePanelApplet *applet,
 
 #ifndef ENABLE_IN_PROCESS
     g_set_application_name (_("MATE Netspeed"));
+    gtk_window_set_default_icon_name (LOGO_ICON);
 #endif
 
     netspeed = NETSPEED_APPLET (applet);

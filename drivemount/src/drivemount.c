@@ -26,7 +26,7 @@
 
 #include <string.h>
 
-#include <glib/gi18n.h>
+#include <glib/gi18n-lib.h>
 #include <gtk/gtk.h>
 #include <mate-panel-applet.h>
 
@@ -114,7 +114,8 @@ display_about_dialog (GtkAction *action,
         *p = _(*p);
 #endif
 
-    gtk_show_about_dialog (NULL,
+    GtkWidget *about = g_object_new (GTK_TYPE_ABOUT_DIALOG,
+                           "program-name",       _("Disk Mounter"),
                            "title",              _("About Disk Mounter"),
                            "version",            VERSION,
                            "copyright",          _("Copyright \xC2\xA9 2004 Canonical Ltd\n"
@@ -125,6 +126,10 @@ display_about_dialog (GtkAction *action,
                            "translator-credits", _("translator-credits"),
                            "logo_icon_name",     "media-floppy",
                            NULL);
+
+    g_signal_connect_swapped (about, "response",
+                              G_CALLBACK (gtk_widget_destroy), about);
+    gtk_widget_show (about);
 }
 
 static void
@@ -181,9 +186,8 @@ applet_factory (MatePanelApplet *applet,
     if (!strcmp (iid, drivemount_iid)) {
 #ifndef ENABLE_IN_PROCESS
         g_set_application_name (_("Disk Mounter"));
-#endif
-
         gtk_window_set_default_icon_name ("media-floppy");
+#endif
 
         mate_panel_applet_set_flags (applet, MATE_PANEL_APPLET_EXPAND_MINOR);
 
