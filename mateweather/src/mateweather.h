@@ -54,6 +54,9 @@ typedef struct _MateWeatherApplet {
 	GtkWidget* details_dialog;
 } MateWeatherApplet;
 
+gchar *mateweather_get_effective_location_method (
+    MateWeatherApplet *applet);
+
 G_END_DECLS
 
 #endif

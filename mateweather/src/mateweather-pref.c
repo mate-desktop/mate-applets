@@ -813,17 +813,29 @@ apply_coordinate_location (GtkButton *button, gpointer data)
     GtkWidget *name = g_object_get_data (
         G_OBJECT (button), "name");
 
-    gtk_spin_button_update (GTK_SPIN_BUTTON (lat));
-    gtk_spin_button_update (GTK_SPIN_BUTTON (lon));
+    const gchar *method = gtk_combo_box_get_active_id (
+        GTK_COMBO_BOX (combo));
 
-    g_settings_set_double (applet->settings, "latitude",
-        gtk_spin_button_get_value (GTK_SPIN_BUTTON (lat)));
-    g_settings_set_double (applet->settings, "longitude",
-        gtk_spin_button_get_value (GTK_SPIN_BUTTON (lon)));
-    g_settings_set_string (applet->settings, "coordinate-name",
-        gtk_entry_get_text (GTK_ENTRY (name)));
+    if (!method)
+        return;
+
+    if (g_strcmp0 (method, "manual") == 0) {
+        const gchar *location_name =
+            gtk_entry_get_text (GTK_ENTRY (name));
+
+        gtk_spin_button_update (GTK_SPIN_BUTTON (lat));
+        gtk_spin_button_update (GTK_SPIN_BUTTON (lon));
+
+        g_settings_set_double (applet->settings, "latitude",
+            gtk_spin_button_get_value (GTK_SPIN_BUTTON (lat)));
+        g_settings_set_double (applet->settings, "longitude",
+            gtk_spin_button_get_value (GTK_SPIN_BUTTON (lon)));
+        g_settings_set_string (applet->settings, "coordinate-name",
+            *location_name ? location_name : _("Coordinate location"));
+    }
+
     g_settings_set_string (applet->settings, "location-method",
-        gtk_combo_box_get_active_id (GTK_COMBO_BOX (combo)));
+        method);
 
     if (applet->mateweather_info) {
         weather_info_free (applet->mateweather_info);
@@ -1210,13 +1222,16 @@ add_location_controls (GtkWidget *box, MateWeatherApplet *applet)
         "station", _("Weather station"));
     gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (combo),
         "manual", _("Manual coordinates"));
+#ifdef HAVE_GEOCLUE
     gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (combo),
         "automatic", _("Automatic location"));
+#endif
 
 
-    method = g_settings_get_string (
-        applet->settings, "location-method");
-    gtk_combo_box_set_active_id (GTK_COMBO_BOX (combo), method);
+    method =
+        mateweather_get_effective_location_method (applet);
+    if (!gtk_combo_box_set_active_id (GTK_COMBO_BOX (combo), method))
+        gtk_combo_box_set_active_id (GTK_COMBO_BOX (combo), "station");
     g_free (method);
 
     gtk_spin_button_set_digits (GTK_SPIN_BUTTON (lat), 4);

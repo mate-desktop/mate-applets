@@ -1,4 +1,3 @@
-#include <geoclue.h>
 #include <math.h>
 /* $Id$ */
 
@@ -15,6 +14,10 @@
 #ifdef HAVE_CONFIG_H
 #include <config.h>
 #endif /* HAVE_CONFIG_H */
+
+#ifdef HAVE_GEOCLUE
+#include <geoclue.h>
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -291,6 +294,7 @@ network_changed (GNetworkMonitor *monitor, gboolean available, MateWeatherApplet
 }
 
 
+#ifdef HAVE_GEOCLUE
 typedef struct {
     MateWeatherApplet *applet;
     GCancellable *cancellable;
@@ -414,12 +418,16 @@ start_location_request (MateWeatherApplet *applet)
         request);
 }
 
+#endif /* HAVE_GEOCLUE */
+
 static void
 applet_destroy (GtkWidget *widget, MateWeatherApplet *gw_applet)
 {
     GNetworkMonitor *monitor;
 
+#ifdef HAVE_GEOCLUE
     cancel_location_request (gw_applet);
+#endif
 
     if (gw_applet->pref_dialog)
        gtk_widget_destroy (gw_applet->pref_dialog);
@@ -659,6 +667,40 @@ gint suncalc_timeout_cb (gpointer data)
     return 0;  /* Do not repeat timeout (will be reset by update_finish) */
 }
 
+/* Resolve unavailable automatic location without changing
+ * the user's saved location method. */
+gchar *
+mateweather_get_effective_location_method (MateWeatherApplet *applet)
+{
+    gchar *method = g_settings_get_string (
+        applet->settings, "location-method");
+
+#ifndef HAVE_GEOCLUE
+    if (g_strcmp0 (method, "automatic") == 0) {
+        gchar *name = g_settings_get_string (
+            applet->settings, "coordinate-name");
+        gdouble latitude = g_settings_get_double (
+            applet->settings, "latitude");
+        gdouble longitude = g_settings_get_double (
+            applet->settings, "longitude");
+
+        gboolean manual_valid =
+            isfinite (latitude) && isfinite (longitude) &&
+            latitude >= -90.0 && latitude <= 90.0 &&
+            longitude >= -180.0 && longitude <= 180.0 &&
+            (*name || latitude != 0.0 || longitude != 0.0);
+
+        g_free (name);
+        g_free (method);
+
+        method = g_strdup (
+            manual_valid ? "manual" : "station");
+    }
+#endif
+
+    return method;
+}
+
 void mateweather_update (MateWeatherApplet *gw_applet)
 {
     WeatherPrefs prefs;
@@ -681,15 +723,20 @@ void mateweather_update (MateWeatherApplet *gw_applet)
     prefs.distance_unit = gw_applet->mateweather_pref.distance_unit;
 
 
-    gchar *method = g_settings_get_string (
-        gw_applet->settings, "location-method");
+    gchar *method =
+        mateweather_get_effective_location_method (gw_applet);
     gboolean manual = g_strcmp0 (method, "manual") == 0;
+#ifdef HAVE_GEOCLUE
     gboolean automatic =
         g_strcmp0 (method, "automatic") == 0;
+#else
+    gboolean automatic = FALSE;
+#endif
 
     g_free (method);
 
 
+#ifdef HAVE_GEOCLUE
     if (!automatic) {
         cancel_location_request (gw_applet);
         gw_applet->automatic_location_valid = FALSE;
@@ -699,6 +746,7 @@ void mateweather_update (MateWeatherApplet *gw_applet)
         start_location_request (gw_applet);
         return;
     }
+#endif
 
     if (manual || automatic) {
 
@@ -760,6 +808,23 @@ void mateweather_update (MateWeatherApplet *gw_applet)
         weather_info_is_coordinate (gw_applet->mateweather_info)) {
         weather_info_free (gw_applet->mateweather_info);
         gw_applet->mateweather_info = NULL;
+    }
+
+    /* Do not request station weather without a configured station. */
+    gchar *station_code = g_settings_get_string (
+        gw_applet->settings, "location1");
+    gboolean station_valid =
+        gw_applet->mateweather_pref.location != NULL &&
+        station_code != NULL && *station_code != '\0';
+
+    g_free (station_code);
+
+    if (!station_valid) {
+        gtk_widget_set_tooltip_text (
+            GTK_WIDGET (gw_applet->applet),
+            _("No weather location configured. "
+              "Choose a location in Preferences."));
+        return;
     }
 
     /* Update current conditions */

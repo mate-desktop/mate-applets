@@ -202,9 +202,40 @@ PKG_CHECK_MODULES(LIBMATEWEATHER, mateweather >= 1.17.0,
 	          build_libmateweather_applets=true,
 		  AC_MSG_WARN([libmateweather not found. Not building the weather applet.]))
 
-if test "x$build_libmateweather_applets" = "xtrue"; then
-    PKG_CHECK_MODULES(GEOCLUE, libgeoclue-2.0 >= 2.4)
+dnl -- optional GeoClue support for automatic weather location
+AC_ARG_ENABLE([geoclue],
+    [AS_HELP_STRING([--enable-geoclue=@<:@auto/yes/no@:>@],
+        [Enable automatic weather location using GeoClue (default: auto)])],
+    [], [enable_geoclue=auto])
+
+AS_CASE([$enable_geoclue],
+    [auto|yes|no], [],
+    [AC_MSG_ERROR([Invalid value for --enable-geoclue])])
+
+have_geoclue=no
+
+if test "x$build_libmateweather_applets" = "xtrue" &&
+   test "x$enable_geoclue" != "xno"; then
+    PKG_CHECK_MODULES([GEOCLUE], [libgeoclue-2.0 >= 2.4],
+        [have_geoclue=yes], [have_geoclue=no])
 fi
+
+if test "x$enable_geoclue" = "xyes" &&
+   test "x$have_geoclue" != "xyes"; then
+    AC_MSG_ERROR([GeoClue support requested but unavailable])
+fi
+
+if test "x$have_geoclue" = "xyes"; then
+    AC_DEFINE([HAVE_GEOCLUE], [1],
+        [Define if GeoClue support is available])
+else
+    GEOCLUE_CFLAGS=
+    GEOCLUE_LIBS=
+fi
+
+AC_SUBST([GEOCLUE_CFLAGS])
+AC_SUBST([GEOCLUE_LIBS])
+AC_MSG_NOTICE([Weather applet GeoClue support: $have_geoclue])
 
 AC_SUBST(LIBMATEWEATHER_CFLAGS)
 AC_SUBST(LIBMATEWEATHER_LIBS)
