@@ -201,7 +201,13 @@ mateweather_dialog_update (MateWeatherDialog *dialog)
     /* Update current condition fields and forecast */
     gtk_label_set_text (GTK_LABEL (dialog->cond_location), weather_info_get_location_name (info));
     gtk_label_set_text (GTK_LABEL (dialog->cond_update),   weather_info_get_update        (info));
-    gtk_label_set_text (GTK_LABEL (dialog->cond_cond),     weather_info_get_conditions    (info));
+    if (weather_info_is_coordinate (info)) {
+        gtk_label_set_text (GTK_LABEL (dialog->cond_cond),
+            _("Modeled conditions provided by MET Norway"));
+    } else {
+        gtk_label_set_text (GTK_LABEL (dialog->cond_cond),
+            weather_info_get_conditions (info));
+    }
     gtk_label_set_text (GTK_LABEL (dialog->cond_sky),      weather_info_get_sky           (info));
     gtk_label_set_text (GTK_LABEL (dialog->cond_temp),     weather_info_get_temp          (info));
     gtk_label_set_text (GTK_LABEL (dialog->cond_apparent), weather_info_get_apparent      (info));

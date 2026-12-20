@@ -29,6 +29,12 @@ typedef struct _MateWeatherApplet {
 
 	GSettings* settings;
 
+    gpointer location_request;
+    gboolean automatic_location_valid;
+    gdouble automatic_latitude;
+    gdouble automatic_longitude;
+    gdouble automatic_accuracy;
+
 	GtkWidget* container;
 	GtkWidget* box;
 	GtkWidget* label;
@@ -47,6 +53,9 @@ typedef struct _MateWeatherApplet {
 	/* dialog stuff */
 	GtkWidget* details_dialog;
 } MateWeatherApplet;
+
+gchar *mateweather_get_effective_location_method (
+    MateWeatherApplet *applet);
 
 G_END_DECLS
 

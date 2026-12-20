@@ -1,12 +1,13 @@
 NULL =
 
 AM_CPPFLAGS =					\
+	-DWEATHER_GEODATA_DIR=\"$(datadir)/mateweather/geodata\" \
 	-I$(srcdir)				\
 	-I$(top_srcdir)				\
 	-DWEATHER_RESOURCE_PATH=\""/org/mate/mate-applets/mateweather/"\" \
 	$(MATE_APPLETS4_CFLAGS)			\
 	$(LIBNOTIFY_CFLAGS)			\
-	$(LIBMATEWEATHER_CFLAGS)		\
+	$(GEOCLUE_CFLAGS) $(LIBMATEWEATHER_CFLAGS)		\
 	${WARN_CFLAGS}
 
 BUILT_SOURCES =			\
@@ -26,7 +27,7 @@ APPLET_LIBS =			\
 	$(LIBNOTIFY_LIBS) 	\
 	$(MATE_APPLETS4_LIBS)	\
 	$(MATE_LIBS2_LIBS)	\
-	$(LIBMATEWEATHER_LIBS)	\
+	$(GEOCLUE_LIBS) $(LIBMATEWEATHER_LIBS)	\
 	$(NULL)
 
 if ENABLE_IN_PROCESS

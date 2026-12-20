@@ -1,3 +1,4 @@
+#include <math.h>
 /* $Id$ */
 
 /*
@@ -13,6 +14,10 @@
 #ifdef HAVE_CONFIG_H
 #include <config.h>
 #endif /* HAVE_CONFIG_H */
+
+#ifdef HAVE_GEOCLUE
+#include <geoclue.h>
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -288,10 +293,141 @@ network_changed (GNetworkMonitor *monitor, gboolean available, MateWeatherApplet
     }
 }
 
+
+#ifdef HAVE_GEOCLUE
+typedef struct {
+    MateWeatherApplet *applet;
+    GCancellable *cancellable;
+    guint timeout;
+} LocationRequest;
+
+static void
+cancel_location_request (MateWeatherApplet *applet)
+{
+    LocationRequest *request = applet->location_request;
+
+    if (!request)
+        return;
+
+    applet->location_request = NULL;
+    request->applet = NULL;
+
+    if (request->timeout) {
+        g_source_remove (request->timeout);
+        request->timeout = 0;
+    }
+
+    g_cancellable_cancel (request->cancellable);
+}
+
+static gboolean
+location_timeout (gpointer data)
+{
+    LocationRequest *request = data;
+
+    request->timeout = 0;
+    g_cancellable_cancel (request->cancellable);
+
+    return G_SOURCE_REMOVE;
+}
+
+static void
+location_ready (GObject *source, GAsyncResult *result,
+                gpointer data)
+{
+    LocationRequest *request = data;
+    MateWeatherApplet *applet = request->applet;
+    GError *error = NULL;
+    GClueSimple *simple;
+    gboolean success = FALSE;
+
+    simple = gclue_simple_new_finish (result, &error);
+
+    if (request->timeout)
+        g_source_remove (request->timeout);
+
+    if (applet) {
+        applet->location_request = NULL;
+
+        if (simple) {
+            GClueLocation *location =
+                gclue_simple_get_location (simple);
+
+            if (location) {
+                gdouble lat =
+                    gclue_location_get_latitude (location);
+                gdouble lon =
+                    gclue_location_get_longitude (location);
+
+                if (isfinite (lat) && isfinite (lon) &&
+                    lat >= -90 && lat <= 90 &&
+                    lon >= -180 && lon <= 180) {
+                    applet->automatic_latitude = lat;
+                    applet->automatic_longitude = lon;
+                    applet->automatic_accuracy =
+                        gclue_location_get_accuracy (location);
+                    applet->automatic_location_valid = TRUE;
+                    success = TRUE;
+                }
+            }
+        }
+    }
+
+    g_clear_object (&simple);
+    g_clear_error (&error);
+    g_object_unref (request->cancellable);
+    g_free (request);
+
+    if (applet) {
+        if (success) {
+            mateweather_update (applet);
+        } else {
+            gtk_widget_set_tooltip_text (
+                GTK_WIDGET (applet->applet),
+                _("Automatic location unavailable. "
+                  "Select another location or retry."));
+        }
+    }
+}
+
+static void
+start_location_request (MateWeatherApplet *applet)
+{
+    LocationRequest *request;
+
+    if (applet->location_request)
+        return;
+
+    request = g_new0 (LocationRequest, 1);
+    request->applet = applet;
+    request->cancellable = g_cancellable_new ();
+    applet->location_request = request;
+
+    gtk_widget_set_tooltip_text (
+        GTK_WIDGET (applet->applet),
+        _("Detecting location..."));
+
+    request->timeout = g_timeout_add_seconds (
+        45, location_timeout, request);
+
+    gclue_simple_new (
+        "org.mate.weather",
+        GCLUE_ACCURACY_LEVEL_CITY,
+        request->cancellable,
+        location_ready,
+        request);
+}
+
+#endif /* HAVE_GEOCLUE */
+
 static void
 applet_destroy (GtkWidget *widget, MateWeatherApplet *gw_applet)
 {
     GNetworkMonitor *monitor;
+
+#ifdef HAVE_GEOCLUE
+    cancel_location_request (gw_applet);
+#endif
 
     if (gw_applet->pref_dialog)
        gtk_widget_destroy (gw_applet->pref_dialog);
@@ -446,6 +582,14 @@ update_finish (WeatherInfo *info, gpointer data)
 
         /* update tooltip */
         s = weather_info_get_weather_summary (info);
+
+        if (weather_info_is_coordinate (info)) {
+            gchar *summary = g_strdup_printf ("%s\\n%s", s,
+                _("Modeled weather provided by MET Norway"));
+            g_free (s);
+            s = summary;
+        }
+
         gtk_widget_set_tooltip_text (GTK_WIDGET (gw_applet->applet), s);
         g_free (s);
 
@@ -523,6 +667,40 @@ gint suncalc_timeout_cb (gpointer data)
     return 0;  /* Do not repeat timeout (will be reset by update_finish) */
 }
 
+/* Resolve unavailable automatic location without changing
+ * the user's saved location method. */
+gchar *
+mateweather_get_effective_location_method (MateWeatherApplet *applet)
+{
+    gchar *method = g_settings_get_string (
+        applet->settings, "location-method");
+
+#ifndef HAVE_GEOCLUE
+    if (g_strcmp0 (method, "automatic") == 0) {
+        gchar *name = g_settings_get_string (
+            applet->settings, "coordinate-name");
+        gdouble latitude = g_settings_get_double (
+            applet->settings, "latitude");
+        gdouble longitude = g_settings_get_double (
+            applet->settings, "longitude");
+
+        gboolean manual_valid =
+            isfinite (latitude) && isfinite (longitude) &&
+            latitude >= -90.0 && latitude <= 90.0 &&
+            longitude >= -180.0 && longitude <= 180.0 &&
+            (*name || latitude != 0.0 || longitude != 0.0);
+
+        g_free (name);
+        g_free (method);
+
+        method = g_strdup (
+            manual_valid ? "manual" : "station");
+    }
+#endif
+
+    return method;
+}
+
 void mateweather_update (MateWeatherApplet *gw_applet)
 {
     WeatherPrefs prefs;
@@ -543,6 +721,111 @@ void mateweather_update (MateWeatherApplet *gw_applet)
     prefs.speed_unit = gw_applet->mateweather_pref.speed_unit;
     prefs.pressure_unit = gw_applet->mateweather_pref.pressure_unit;
     prefs.distance_unit = gw_applet->mateweather_pref.distance_unit;
+
+
+    gchar *method =
+        mateweather_get_effective_location_method (gw_applet);
+    gboolean manual = g_strcmp0 (method, "manual") == 0;
+#ifdef HAVE_GEOCLUE
+    gboolean automatic =
+        g_strcmp0 (method, "automatic") == 0;
+#else
+    gboolean automatic = FALSE;
+#endif
+
+    g_free (method);
+
+
+#ifdef HAVE_GEOCLUE
+    if (!automatic) {
+        cancel_location_request (gw_applet);
+        gw_applet->automatic_location_valid = FALSE;
+    }
+
+    if (automatic && !gw_applet->automatic_location_valid) {
+        start_location_request (gw_applet);
+        return;
+    }
+#endif
+
+    if (manual || automatic) {
+
+        prefs.radar = FALSE;
+        prefs.radar_custom_url = NULL;
+
+        if (gw_applet->mateweather_info &&
+            weather_info_is_coordinate (gw_applet->mateweather_info)) {
+            weather_info_update (
+                gw_applet->mateweather_info,
+                &prefs, update_finish, gw_applet);
+        } else {
+            WeatherLocation location = {0};
+            gchar *name = g_settings_get_string (
+                gw_applet->settings, "coordinate-name");
+
+            location.name = *name ? name : _("Coordinate location");
+            location.latitude = g_settings_get_double (
+                gw_applet->settings, "latitude") * G_PI / 180.0;
+            location.longitude = g_settings_get_double (
+                gw_applet->settings, "longitude") * G_PI / 180.0;
+
+            if (automatic) {
+                g_free (name);
+
+                if (isfinite (gw_applet->automatic_accuracy) &&
+                    gw_applet->automatic_accuracy >= 0) {
+                    name = g_strdup_printf (
+                        _("Automatic location "
+                          "(accuracy approximately %.1f km)"),
+                        gw_applet->automatic_accuracy / 1000.0);
+                } else {
+                    name = g_strdup (_("Automatic location"));
+                }
+
+                location.name = name;
+                location.latitude =
+                    gw_applet->automatic_latitude * G_PI / 180.0;
+                location.longitude =
+                    gw_applet->automatic_longitude * G_PI / 180.0;
+            }
+
+            location.latlon_valid = TRUE;
+
+            if (gw_applet->mateweather_info)
+                weather_info_free (gw_applet->mateweather_info);
+
+            gw_applet->mateweather_info =
+                weather_info_new_coordinate (
+                    &location, &prefs, update_finish, gw_applet);
+
+            g_free (name);
+        }
+
+        return;
+    }
+
+    if (gw_applet->mateweather_info &&
+        weather_info_is_coordinate (gw_applet->mateweather_info)) {
+        weather_info_free (gw_applet->mateweather_info);
+        gw_applet->mateweather_info = NULL;
+    }
+
+    /* Do not request station weather without a configured station. */
+    gchar *station_code = g_settings_get_string (
+        gw_applet->settings, "location1");
+    gboolean station_valid =
+        gw_applet->mateweather_pref.location != NULL &&
+        station_code != NULL && *station_code != '\0';
+
+    g_free (station_code);
+
+    if (!station_valid) {
+        gtk_widget_set_tooltip_text (
+            GTK_WIDGET (gw_applet->applet),
+            _("No weather location configured. "
+              "Choose a location in Preferences."));
+        return;
+    }
 
     /* Update current conditions */
     if (gw_applet->mateweather_info &&
