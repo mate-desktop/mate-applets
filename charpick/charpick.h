@@ -17,7 +17,7 @@ typedef struct _charpick_data charpick_data;
 struct _charpick_data {
     GList           *chartable;
     gchar           *charlist;  
-    gunichar         selected_unichar;
+    gchar           *selected_text;
     gint             last_index;
     GtkWidget       *box;
     GtkWidget       *frame;
