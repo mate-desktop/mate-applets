@@ -121,12 +121,9 @@ charpick_selection_handler (GtkWidget        *widget,
                             gpointer          data)
 {
     charpick_data *p_curr_data = data;
-    gint num;
-    gchar tmp[7];
-    num = g_unichar_to_utf8 (p_curr_data->selected_unichar, tmp);
-    tmp[num] = '\0';
 
-    gtk_selection_data_set_text (selection_data, tmp, -1);
+    if (p_curr_data->selected_text)
+        gtk_selection_data_set_text (selection_data, p_curr_data->selected_text, -1);
 
     return;
 }
@@ -159,14 +156,13 @@ toggle_button_toggled_cb (GtkToggleButton *button,
 
     if (toggled)
     {
-        gunichar unichar;
         if (curr_data->last_toggle_button && (button != curr_data->last_toggle_button))
             gtk_toggle_button_set_active (curr_data->last_toggle_button, FALSE);
 
         curr_data->last_toggle_button = button;
         gtk_widget_grab_focus (curr_data->applet);
-        unichar = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (button), "unichar"));
-        curr_data->selected_unichar = unichar;
+        g_free (curr_data->selected_text);
+        curr_data->selected_text = g_strdup (g_object_get_data (G_OBJECT (button), "text"));
         /* set this? widget as the selection owner */
         gtk_selection_owner_set (curr_data->invisible,
                                  GDK_SELECTION_PRIMARY,
@@ -378,6 +374,40 @@ static inline void force_no_button_padding (GtkWidget *widget)
     gtk_widget_set_name (widget, "charpick-applet-button");
 }
 
+/* Splits a palette into the characters to show, one per button. The code
+ * points of an emoji sequence (skin tones, flags, ZWJ sequences...) are kept
+ * together. Combining marks are not, a palette may list them on their own.
+ */
+static gchar **
+split_charlist (const gchar *charlist)
+{
+    glong i, len = g_utf8_strlen (charlist, -1);
+    PangoLogAttr *attrs = g_new0 (PangoLogAttr, len + 1);
+    GPtrArray *items = g_ptr_array_new ();
+    const gchar *start = charlist, *p = charlist;
+
+    pango_get_log_attrs (charlist, -1, -1, pango_language_get_default (),
+                         attrs, len + 1);
+
+    for (i = 1; i <= len; i++) {
+        gunichar c;
+
+        p = g_utf8_next_char (p);
+        c = g_utf8_get_char (p);
+        if (attrs[i].is_cursor_position ||
+            (g_unichar_ismark (c) &&
+             c != 0xFE0E && c != 0xFE0F && /* variation selectors */
+             c != 0x20E3)) {               /* keycap */
+            g_ptr_array_add (items, g_strndup (start, p - start));
+            start = p;
+        }
+    }
+    g_ptr_array_add (items, NULL);
+    g_free (attrs);
+
+    return (gchar **) g_ptr_array_free (items, FALSE);
+}
+
 /* creates table of buttons, sets up their callbacks, and packs the table in
    the event box */
 
@@ -386,9 +416,9 @@ build_table (charpick_data *p_curr_data)
 {
     GtkWidget *box, *button_box, **row_box;
     GtkWidget *button, *arrow;
-    gint i = 0, len = g_utf8_strlen (p_curr_data->charlist, -1);
+    gchar **labels = split_charlist (p_curr_data->charlist);
+    gint i = 0, len = g_strv_length (labels);
     GtkWidget **toggle_button;
-    gchar *charlist;
     gint max_width=1, max_height=1;
     gint size_ratio;
 
@@ -447,14 +477,11 @@ build_table (charpick_data *p_curr_data)
                           p_curr_data->applet);
     }
 
-    charlist = p_curr_data->charlist;
     for (i = 0; i < len; i++) {
-        gchar label[7];
+        const gchar *label = labels[i];
         GtkRequisition req;
         gchar *atk_desc;
         gchar *name;
-        g_utf8_strncpy (label, charlist, 1);
-        charlist = g_utf8_next_char (charlist);
 
 #ifdef HAVE_GUCHARMAP
         /* TRANSLATOR: This sentance reads something like 'Insert "PILCROW SIGN"'
@@ -486,8 +513,8 @@ build_table (charpick_data *p_curr_data)
         max_width = MAX (max_width, req.width);
         max_height = MAX (max_height, req.height-2);
 
-        g_object_set_data (G_OBJECT (toggle_button[i]), "unichar",
-                           GINT_TO_POINTER (g_utf8_get_char (label)));
+        g_object_set_data_full (G_OBJECT (toggle_button[i]), "text",
+                                g_strdup (label), g_free);
 
         g_signal_connect (toggle_button[i], "toggled",
                           G_CALLBACK (toggle_button_toggled_cb),
@@ -536,6 +563,7 @@ build_table (charpick_data *p_curr_data)
                             TRUE, TRUE, 0);
     }
 
+    g_strfreev (labels);
     g_free (toggle_button);
     g_free (row_box);
 
@@ -691,6 +719,7 @@ applet_destroy (GtkWidget *widget,
     if (curr_data->invisible)
         gtk_widget_destroy (curr_data->invisible);
     g_free (curr_data->charlist);
+    g_free (curr_data->selected_text);
     g_free (curr_data);
 }
 
